@@ -171,11 +171,59 @@
   </div>
 </section>
 
+<!-- ============================ PARCEIROS ============================ -->
+<!-- Conteúdo gerenciado no admin; a seção só aparece se houver parceiro ativo -->
+<section class="section band-light parceiros" id="parceiros" hidden>
+  <div class="container">
+    <div class="title-block">
+      <h2 class="h-sec">Parceiros</h2>
+    </div>
+    <div class="parceiros-grid" id="parceiros-grid"></div>
+  </div>
+</section>
+
 </main>
 
 <div data-chrome="footer"></div>
 
 <script src="https://unpkg.com/lucide@0.298.0/dist/umd/lucide.min.js"></script>
+<script src="assets/config.js"></script>
 <script src="assets/site.js"></script>
+<script>
+  (function () {
+    function nomeEmTexto(nome) {
+      var el = document.createElement('span');
+      el.className = 'h-lbl';
+      el.textContent = nome;
+      return el;
+    }
+
+    function criarParceiro(p) {
+      var temSite = /^https?:\/\//i.test(p.site_url || '');
+      var card = document.createElement(temSite ? 'a' : 'div');
+      card.className = 'parceiro';
+      if (temSite) { card.href = p.site_url; card.target = '_blank'; card.rel = 'noopener'; }
+
+      // Sem logo (ou com logo quebrada), mostra o nome no lugar
+      if (!p.logo_url) { card.appendChild(nomeEmTexto(p.nome)); return card; }
+      var img = document.createElement('img');
+      img.alt = p.nome;
+      img.onerror = function () { card.replaceChild(nomeEmTexto(p.nome), img); };
+      img.src = p.logo_url.indexOf('/api/imagens/') === 0 ? API_URL + p.logo_url : p.logo_url;
+      card.appendChild(img);
+      return card;
+    }
+
+    fetch(API_URL + '/api/parceiros')
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (lista) {
+        if (!lista.length) return;
+        var grid = document.getElementById('parceiros-grid');
+        lista.forEach(function (p) { grid.appendChild(criarParceiro(p)); });
+        document.getElementById('parceiros').hidden = false;
+      })
+      .catch(function (e) { console.warn('Parceiros indisponíveis:', e); });
+  })();
+</script>
 </body>
 </html>

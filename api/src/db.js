@@ -91,6 +91,27 @@ async function initDB() {
       criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+
+  // Os parceiros iniciais entram só na criação da tabela: se o admin excluir
+  // algum, ele não volta no próximo restart.
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF to_regclass('parceiros') IS NULL THEN
+        CREATE TABLE parceiros (
+          id        SERIAL PRIMARY KEY,
+          nome      TEXT NOT NULL,
+          logo_url  TEXT,
+          site_url  TEXT,
+          ativo     BOOLEAN NOT NULL DEFAULT TRUE,
+          ordem     INTEGER NOT NULL DEFAULT 0,
+          criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        INSERT INTO parceiros (nome, ordem)
+        VALUES ('Zumbitech', 1), ('AlgorithmPro', 2), ('RNP', 3);
+      END IF;
+    END $$;
+  `);
   console.log('Banco de dados pronto.');
 }
 
