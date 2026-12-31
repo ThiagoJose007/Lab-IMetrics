@@ -326,6 +326,79 @@ router.delete('/imprensa/:id', async (req, res) => {
   }
 });
 
+// ── PARCEIROS (logos da página inicial) ──
+
+// Valida o corpo de criação/edição. O site vira href na home, então só http(s).
+function lerParceiro(body) {
+  const nome = String(body.nome || '').trim();
+  const site = String(body.site_url || '').trim();
+  if (!nome) return { erro: 'Nome obrigatório' };
+  if (site && !/^https?:\/\//i.test(site)) {
+    return { erro: 'O site deve começar com http:// ou https://' };
+  }
+  return {
+    valores: [nome, body.logo_url || null, site || null, body.ativo !== false, parseInt(body.ordem, 10) || 0],
+  };
+}
+
+// GET /api/admin/parceiros — todos (incluindo inativos)
+router.get('/parceiros', async (_req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT * FROM parceiros ORDER BY ordem, nome');
+    res.json(rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao buscar parceiros' });
+  }
+});
+
+// POST /api/admin/parceiros
+router.post('/parceiros', async (req, res) => {
+  const { erro, valores } = lerParceiro(req.body);
+  if (erro) return res.status(400).json({ erro });
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO parceiros (nome, logo_url, site_url, ativo, ordem)
+       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      valores
+    );
+    res.status(201).json(rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao cadastrar parceiro' });
+  }
+});
+
+// PUT /api/admin/parceiros/:id
+router.put('/parceiros/:id', async (req, res) => {
+  const { erro, valores } = lerParceiro(req.body);
+  if (erro) return res.status(400).json({ erro });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE parceiros SET nome=$1, logo_url=$2, site_url=$3, ativo=$4, ordem=$5
+       WHERE id=$6 RETURNING *`,
+      [...valores, req.params.id]
+    );
+    if (!rows.length) return res.status(404).json({ erro: 'Parceiro não encontrado' });
+    res.json(rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao atualizar parceiro' });
+  }
+});
+
+// DELETE /api/admin/parceiros/:id
+router.delete('/parceiros/:id', async (req, res) => {
+  try {
+    const { rowCount } = await pool.query('DELETE FROM parceiros WHERE id = $1', [req.params.id]);
+    if (!rowCount) return res.status(404).json({ erro: 'Parceiro não encontrado' });
+    res.json({ mensagem: 'Parceiro removido com sucesso' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao remover parceiro' });
+  }
+});
+
 // POST /api/admin/upload — armazena imagem como base64 no banco
 router.post('/upload', async (req, res) => {
   try {

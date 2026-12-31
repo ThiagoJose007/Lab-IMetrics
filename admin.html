@@ -142,6 +142,9 @@
     overflow: hidden; position: relative; transition: border-color .2s;
   }
   .img-preview-box.square { aspect-ratio: 1/1; max-width: 110px; border-radius: 50%; }
+  .img-preview-box.logo { aspect-ratio: auto; height: 150px; max-width: 300px; }
+  .img-preview-box.logo img, .logo-mini { object-fit: contain; background: #fff; padding: 12px; }
+  .logo-mini { display: block; width: 96px; height: 48px; padding: 6px; border-radius: 6px; }
   .img-preview-box:hover { border-color: rgba(255,255,255,0.28); }
   .img-preview-box img { width: 100%; height: 100%; object-fit: cover; display: block; position: absolute; inset: 0; }
   .img-ph { font-family: var(--mono); font-size: 0.72rem; color: var(--body-dim); text-align: center; padding: 8px; pointer-events: none; }
@@ -261,6 +264,7 @@
     <button class="tab-btn active" data-tab="publicacoes">Publicações</button>
     <button class="tab-btn" data-tab="equipe">Equipe</button>
     <button class="tab-btn" data-tab="imprensa">Imprensa</button>
+    <button class="tab-btn" data-tab="parceiros">Parceiros</button>
   </nav>
   <button class="btn-logout" id="btn-logout">Sair</button>
 </header>
@@ -379,6 +383,39 @@
         </thead>
         <tbody id="tbody-imprensa">
           <tr><td colspan="8"><div class="state-box">Carregando…</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── TAB: PARCEIROS ── -->
+  <div id="tab-parceiros" class="tab-content">
+    <div class="page-head">
+      <div>
+        <h1>Parceiros</h1>
+        <p class="stats" id="stats-parceiros">Carregando…</p>
+      </div>
+    </div>
+
+    <div class="action-bar">
+      <input class="search-input" id="busca-parceiro" type="search" placeholder="Buscar por nome…" />
+      <button class="btn-primary" id="btn-novo-parceiro">+ Novo parceiro</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Ordem</th>
+            <th>Logo</th>
+            <th>Nome</th>
+            <th>Site</th>
+            <th>Status</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-parceiros">
+          <tr><td colspan="6"><div class="state-box">Carregando…</div></td></tr>
         </tbody>
       </table>
     </div>
@@ -730,6 +767,51 @@
   </div>
 </div>
 
+<!-- Modal criar/editar parceiro -->
+<div class="overlay" id="overlay-parceiro">
+  <div class="modal">
+    <button class="modal-close" id="modal-parceiro-close">×</button>
+    <h2 id="modal-parceiro-title">Novo parceiro</h2>
+    <form id="form-parceiro">
+      <div class="form-grid">
+        <div class="field span2">
+          <label>Nome *</label>
+          <input type="text" name="nome" placeholder="Nome da instituição ou empresa" required />
+        </div>
+        <div class="field span2">
+          <label>Logo (de preferência PNG ou SVG com fundo transparente)</label>
+          <div class="img-upload-wrap">
+            <div class="img-preview-box logo" id="img-preview-parceiro" onclick="document.getElementById('img-file-parceiro').click()" title="Clique para escolher">
+              <span class="img-ph">Clique para escolher imagem</span>
+            </div>
+            <input type="file" id="img-file-parceiro" accept="image/*" class="img-file" />
+            <input type="hidden" name="logo_url" id="img-url-parceiro" />
+          </div>
+        </div>
+        <div class="field span2">
+          <label>Site (opcional)</label>
+          <input type="url" name="site_url" placeholder="https://…" />
+        </div>
+        <div class="field">
+          <label>Ordem de exibição</label>
+          <input type="number" name="ordem" placeholder="0" min="0" />
+        </div>
+        <div class="field">
+          <label>Status</label>
+          <select name="ativo">
+            <option value="true" selected>Ativo</option>
+            <option value="false">Inativo</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-cancel" id="btn-cancel-parceiro">Cancelar</button>
+        <button type="submit" class="btn-save" id="btn-save-parceiro">Salvar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
@@ -802,6 +884,7 @@
       document.getElementById('tab-' + this.dataset.tab).classList.add('active');
       if (this.dataset.tab === 'equipe') carregarMembros();
       if (this.dataset.tab === 'imprensa') carregarImprensa();
+      if (this.dataset.tab === 'parceiros') carregarParceiros();
     });
   });
 
@@ -1424,6 +1507,113 @@
     } catch { toast('Erro ao excluir.', 'err'); }
   }
 
+  // ── Parceiros ──
+  var parceiros = [];
+  var editandoParceiroId = null;
+
+  async function carregarParceiros() {
+    try {
+      var res = await fetch(API_URL + '/api/admin/parceiros', { headers: authHeaders() });
+      if (res.status === 401) { tratar401(); return; }
+      if (!res.ok) throw new Error();
+      parceiros = await res.json();
+      document.getElementById('stats-parceiros').innerHTML = 'Total: <b>' + parceiros.length + '</b> parceiros';
+      aplicarBuscaParceiros();
+    } catch (e) {
+      document.getElementById('tbody-parceiros').innerHTML = '<tr><td colspan="6"><div class="state-box"><b>Erro de conexão</b>Verifique se a API está rodando.</div></td></tr>';
+    }
+  }
+
+  function aplicarBuscaParceiros() {
+    var q = document.getElementById('busca-parceiro').value.trim().toLowerCase();
+    var lista = parceiros.filter(function (p) { return p.nome.toLowerCase().includes(q); });
+    var tbody = document.getElementById('tbody-parceiros');
+    if (!lista.length) {
+      tbody.innerHTML = '<tr><td colspan="6"><div class="state-box"><b>Nenhum parceiro encontrado</b>Clique em "+ Novo parceiro" para começar.</div></td></tr>';
+      return;
+    }
+    tbody.innerHTML = lista.map(function (p) {
+      return '<tr>' +
+        '<td><span class="badge">' + p.ordem + '</span></td>' +
+        '<td>' + (p.logo_url
+          ? '<img class="logo-mini" src="' + esc(imgResolveUrl(p.logo_url)) + '" alt="" />'
+          : '<span class="badge amber">Sem logo</span>') + '</td>' +
+        '<td class="td-title"><div class="td-title-text">' + esc(p.nome) + '</div></td>' +
+        '<td>' + esc(p.site_url || '—') + '</td>' +
+        '<td>' + (p.ativo ? '<span class="badge teal">Ativo</span>' : '<span class="badge red">Inativo</span>') + '</td>' +
+        '<td><div class="actions">' +
+          '<button class="btn-edit" onclick="abrirModalParceiro(' + p.id + ')">Editar</button>' +
+          '<button class="btn-del" onclick="excluirParceiro(' + p.id + ')">Excluir</button>' +
+        '</div></td>' +
+      '</tr>';
+    }).join('');
+  }
+  document.getElementById('busca-parceiro').addEventListener('input', aplicarBuscaParceiros);
+
+  // Sem id abre em branco; com id abre para edição
+  function abrirModalParceiro(id) {
+    var p = parceiros.find(function (x) { return x.id === id; });
+    var form = document.getElementById('form-parceiro');
+    form.reset();
+    editandoParceiroId = p ? p.id : null;
+    document.getElementById('modal-parceiro-title').textContent = p ? 'Editar parceiro' : 'Novo parceiro';
+    form.nome.value = p ? p.nome : '';
+    form.logo_url.value = (p && p.logo_url) || '';
+    form.site_url.value = (p && p.site_url) || '';
+    form.ordem.value = p ? p.ordem : parceiros.reduce(function (m, x) { return Math.max(m, x.ordem); }, 0) + 1;
+    form.ativo.value = p && !p.ativo ? 'false' : 'true';
+    mostrarPreviewImg('img-preview-parceiro', form.logo_url.value);
+    document.getElementById('overlay-parceiro').classList.add('open');
+  }
+
+  function fecharModalParceiro() {
+    document.getElementById('overlay-parceiro').classList.remove('open');
+  }
+
+  document.getElementById('btn-novo-parceiro').addEventListener('click', function () { abrirModalParceiro(); });
+  document.getElementById('modal-parceiro-close').addEventListener('click', fecharModalParceiro);
+  document.getElementById('btn-cancel-parceiro').addEventListener('click', fecharModalParceiro);
+  document.getElementById('overlay-parceiro').addEventListener('click', function (e) { if (e.target === this) fecharModalParceiro(); });
+
+  document.getElementById('form-parceiro').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var btn = document.getElementById('btn-save-parceiro');
+    btn.disabled = true; btn.textContent = 'Salvando…';
+    var form = e.target;
+    var id = editandoParceiroId;
+    try {
+      var res = await fetch(API_URL + '/api/admin/parceiros' + (id ? '/' + id : ''), {
+        method: id ? 'PUT' : 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          nome:     form.nome.value,
+          logo_url: form.logo_url.value || null,
+          site_url: form.site_url.value || null,
+          ordem:    parseInt(form.ordem.value, 10) || 0,
+          ativo:    form.ativo.value === 'true',
+        })
+      });
+      if (res.status === 401) { tratar401(); return; }
+      if (!res.ok) throw new Error((await res.json()).erro);
+      toast(id ? 'Parceiro atualizado!' : 'Parceiro criado!', 'ok');
+      fecharModalParceiro();
+      carregarParceiros();
+    } catch (err) { toast(err.message || 'Erro ao salvar. Tente novamente.', 'err'); }
+    finally { btn.disabled = false; btn.textContent = 'Salvar'; }
+  });
+
+  async function excluirParceiro(id) {
+    var p = parceiros.find(function (x) { return x.id === id; });
+    if (!p || !confirm('Excluir "' + p.nome + '"?\nEsta ação não pode ser desfeita.')) return;
+    try {
+      var res = await fetch(API_URL + '/api/admin/parceiros/' + id, { method: 'DELETE', headers: authHeaders() });
+      if (res.status === 401) { tratar401(); return; }
+      if (!res.ok) throw new Error();
+      toast('Parceiro removido.', 'ok');
+      carregarParceiros();
+    } catch { toast('Erro ao excluir.', 'err'); }
+  }
+
   // ── Image Upload ──
 
   function imgResolveUrl(url) {
@@ -1456,6 +1646,35 @@
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
+  }
+
+  // Logos vão em PNG: o JPEG de comprimirImagem pintaria o fundo transparente de preto.
+  // Reduz até caber no limite da API (350 mil caracteres em base64).
+  function prepararLogo(file, cb) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      toast('Não foi possível ler essa imagem.', 'err');
+    };
+    img.onload = function () {
+      var w = img.width || 600, h = img.height || 300;
+      var lado = 600, dados;
+      do {
+        // SVG pode ser ampliado sem perder nitidez; os demais só diminuem
+        var escala = lado / Math.max(w, h);
+        if (file.type !== 'image/svg+xml') escala = Math.min(1, escala);
+        var canvas = document.createElement('canvas');
+        canvas.width  = Math.max(1, Math.round(w * escala));
+        canvas.height = Math.max(1, Math.round(h * escala));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        dados = canvas.toDataURL('image/png');
+        lado = Math.round(lado * 0.8);
+      } while (dados.length > 340000 && lado > 100);
+      URL.revokeObjectURL(url);
+      cb(dados, file.name);
+    };
+    img.src = url;
   }
 
   async function fazerUpload(base64, nome, boxId, urlHiddenId) {
@@ -1492,6 +1711,15 @@
 
   setupImgUpload('img-file-imprensa', 'img-preview-imprensa', 'img-url-imprensa', 1200);
   setupImgUpload('img-file-membro',   'img-preview-membro',   'img-url-membro',   600);
+
+  document.getElementById('img-file-parceiro').addEventListener('change', function () {
+    var file = this.files[0];
+    this.value = '';
+    if (!file) return;
+    prepararLogo(file, function (b64, nome) {
+      fazerUpload(b64, nome, 'img-preview-parceiro', 'img-url-parceiro');
+    });
+  });
 
   // ── Importação CSV ──
 
